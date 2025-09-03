@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Simple HRM (Static, LocalStorage)</title>
+  <style>
+    :root {
+      --bg: #0f172a;        /* slate-900 */
+      --panel: #111827;     /* gray-900 */
+      --muted: #334155;     /* slate-600 */
+      --text: #e5e7eb;      /* gray-200 */
+      --accent: #22c55e;    /* green-500 */
+      --danger: #ef4444;    /* red-500 */
+      --warn: #f59e0b;      /* amber-500 */
+      --border: #1f2937;    /* gray-800 */
+      --input: #0b1220;     /* custom */
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, "Helvetica Neue", Arial, "Noto Sans", "Apple Color Emoji", "Segoe UI Emoji";
+      color: var(--text); background: radial-gradient(1200px 600px at 10% -10%, #111827, #0b1220 50%, #060b14 100%), var(--bg);
+    }
+
+    .container { max-width: 1100px; margin: 24px auto; padding: 16px; }
+    .card { background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01)); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.25); }
+    header.card { padding: 18px 20px; display:flex; gap:16px; align-items:center; justify-content:space-between; }
+    h1 { font-size: clamp(18px, 3vw, 28px); margin: 0; letter-spacing: .3px; }
+    .muted { color: #94a3b8; font-size: 12px; }
+
+    .row { display:flex; flex-wrap: wrap; gap: 12px; }
+    .row > * { flex: 1 1 180px; }
+
+    .toolbar { padding: 12px; display:flex; gap: 8px; flex-wrap: wrap; align-items:center; border-top:1px solid var(--border); }
+
+    input, select, button, textarea {
+      background: var(--input); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; outline: none;
+    }
+    input::placeholder { color: #748198; }
+    button { cursor: pointer; transition: transform .04s ease, background .2s ease; }
+    button:active { transform: translateY(1px); }
+    .btn { padding: 10px 14px; border-radius: 12px; border:1px solid var(--border); }
+    .btn.accent { background: var(--accent); color: #06260f; border-color: #16a34a; font-weight: 600; }
+    .btn.warn { background: var(--warn); color: #2a1803; border-color: #d97706; }
+    .btn.ghost { background: transparent; }
+    .btn.danger { background: var(--danger); color: #2a0606; border-color: #dc2626; }
+
+    .section { margin-top: 16px; }
+    .section .card { padding: 14px; }
+
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; border-bottom: 1px solid var(--border); padding: 10px; vertical-align: middle; }
+    th { font-size: 12px; color: #93a3b8; text-transform: uppercase; letter-spacing: .06em; cursor: pointer; user-select: none; }
+    tr:hover { background: rgba(255,255,255,0.03); }
+
+    .actions { display:flex; gap: 6px; }
+
+    .pill { display:inline-flex; align-items:center; gap:.35rem; padding: 4px 8px; border-radius: 999px; border:1px solid var(--border); background: rgba(255,255,255,0.04); font-size: 12px; }
+
+    .footer-note { text-align:center; color:#93a3b8; margin: 18px 0 8px; font-size: 12px; }
+    .kbd { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; background:#0a0f1a; border:1px solid var(--border); border-bottom-color:#060b14; padding:2px 6px; border-radius:6px; }
+
+    .sp { display:inline-block; width:8px; }
+
+    @media (max-width: 640px){
+      .hide-sm { display:none; }
+      th, td { font-size: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="card">
+      <div>
+        <h1>Simple HRM</h1>
+        <div class="muted">Static single-file app. Data is stored in your browser (LocalStorage).</div>
+      </div>
+      <div class="actions">
+        <button class="btn accent" id="seedBtn" title="Add a few demo employees">Seed</button>
+        <button class="btn" id="exportBtn" title="Download JSON backup">Export</button>
+        <label class="btn ghost" for="importFile" title="Import JSON backup" style="display:inline-flex; align-items:center; gap:8px;">
+          Import <input id="importFile" type="file" accept="application/json" style="display:none" />
+        </label>
+        <button class="btn warn" id="clearBtn" title="Delete ALL employees">Clear</button>
+      </div>
+    </header>
+
+    <section class="section">
+      <div class="card">
+        <div class="row" style="margin-bottom:10px;">
+          <input id="q" placeholder="Search name, role, department, email… (Ctrl+/)" />
+          <select id="deptFilter">
+            <option value="">All Departments</option>
+          </select>
+          <select id="roleFilter">
+            <option value="">All Roles</option>
+          </select>
+          <div class="pill" title="Employees total and active count">
+            <span id="count">0</span> employees
+          </div>
+        </div>
+
+        <div class="row" style="margin-bottom:12px;">
+          <input id="name" placeholder="Full name *" />
+          <input id="role" placeholder="Role *" />
+          <input id="dept" placeholder="Department *" />
+          <input id="email" placeholder="Email" type="email" />
+          <input id="start" placeholder="Start date" type="date" />
+          <input id="salary" placeholder="Monthly salary" type="number" min="0" step="0.01" />
+          <button class="btn accent" id="addBtn">Add</button>
+        </div>
+
+        <div style="overflow:auto; border-radius: 10px;">
+          <table id="table">
+            <thead>
+              <tr>
+                <th data-key="name">Name</th>
+                <th data-key="role">Role</th>
+                <th data-key="dept" class="hide-sm">Department</th>
+                <th data-key="email" class="hide-sm">Email</th>
+                <th data-key="start" class="hide-sm">Start</th>
+                <th data-key="salary" class="hide-sm">Salary</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+
+        <div class="footer-note">
+          Tip: Press <span class="kbd">Ctrl</span><span class="sp"></span><span class="kbd">/</span> to focus search. Click a column header to sort.
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // --- Utilities ---
+    const $ = sel => document.querySelector(sel);
+    const $$ = sel => Array.from(document.querySelectorAll(sel));
+
+    const STORAGE_KEY = 'simple-hrm:v1';
+
+    const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
+
+    /** @type {Array<{id:string,name:string,role:string,dept:string,email?:string,start?:string,salary?:number}>} */
+    let state = [];
+
+    function load(){
+      try { state = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }
+      catch { state = []; }
+    }
+
+    function save(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+
+    function fmtMoney(n){
+      if(n === undefined || n === null || n === '') return '';
+      const num = Number(n);
+      if(Number.isNaN(num)) return '';
+      return new Intl.NumberFormat(undefined, { style:'currency', currency:'USD', maximumFractionDigits: 2 }).format(num);
+    }
+
+    function uniqueSorted(values){ return Array.from(new Set(values.filter(Boolean))).sort((a,b)=>a.localeCompare(b)); }
+
+    // --- Rendering ---
+    let sortKey = 'name';
+    let sortDir = 1; // 1 = asc, -1 = desc
+
+    function render(){
+      const q = $('#q').value.trim().toLowerCase();
+      const df = $('#deptFilter').value;
+      const rf = $('#roleFilter').value;
+
+      let rows = state.filter(e =>
+        (!q || [e.name, e.role, e.dept, e.email].some(v => (v||'').toLowerCase().includes(q))) &&
+        (!df || e.dept === df) &&
+        (!rf || e.role === rf)
+      );
+
+      rows.sort((a,b)=>{
+        let A = a[sortKey] ?? '';
+        let B = b[sortKey] ?? '';
+        if(sortKey === 'salary') { A = Number(A)||0; B = Number(B)||0; }
+        else { A = (''+A).toLowerCase(); B = (''+B).toLowerCase(); }
+        if(A < B) return -1*sortDir;
+        if(A > B) return 1*sortDir;
+        return 0;
+      });
+
+      const tbody = $('#table tbody');
+      tbody.innerHTML = rows.map(e => `
+        <tr data-id="${e.id}">
+          <td>${escapeHTML(e.name)}</td>
+          <td>${escapeHTML(e.role)}</td>
+          <td class="hide-sm">${escapeHTML(e.dept)}</td>
+          <td class="hide-sm">${escapeHTML(e.email||'')}</td>
+          <td class="hide-sm">${escapeHTML(e.start||'')}</td>
+          <td class="hide-sm">${fmtMoney(e.salary)}</td>
+          <td>
+            <div class="actions">
+              <button class="btn ghost" data-act="edit">Edit</button>
+              <button class="btn danger" data-act="del">Delete</button>
+            </div>
+          </td>
+        </tr>
+      `).join('');
+
+      // Update filters
+      const depts = uniqueSorted(state.map(e=>e.dept));
+      const roles = uniqueSorted(state.map(e=>e.role));
+      hydrateSelect($('#deptFilter'), depts, df);
+      hydrateSelect($('#roleFilter'), roles, rf);
+      $('#count').textContent = String(state.length);
+    }
+
+    function hydrateSelect(sel, items, selectedVal){
+      const current = sel.value;
+      const options = ['<option value="">'+(sel.id==='deptFilter'?'All Departments':'All Roles')+'</option>']
+        .concat(items.map(v=>`<option value="${escapeHTML(v)}" ${ (selectedVal||current)===v ? 'selected' : '' }>${escapeHTML(v)}</option>`));
+      sel.innerHTML = options.join('');
+    }
+
+    function escapeHTML(s){
+      return (s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]));
+    }
+
+    // --- Actions ---
+    function addEmployee(e){
+      const name = $('#name').value.trim();
+      const role = $('#role').value.trim();
+      const dept = $('#dept').value.trim();
+      const email = $('#email').value.trim();
+      const start = $('#start').value;
+      const salary = $('#salary').value ? Number($('#salary').value) : undefined;
+
+      if(!name || !role || !dept){
+        alert('Please fill Name, Role and Department.');
+        return;
+      }
+      state.push({ id: uid(), name, role, dept, email, start, salary });
+      save();
+      clearForm();
+      render();
+    }
+
+    function clearForm(){
+      ['#name','#role','#dept','#email','#start','#salary'].forEach(id=> $(id).value = '');
+      $('#name').focus();
+    }
+
+    function onTableClick(ev){
+      const btn = ev.target.closest('button');
+      if(!btn) return;
+      const tr = ev.target.closest('tr');
+      const id = tr?.dataset.id;
+      const idx = state.findIndex(e=>e.id===id);
+      if(idx<0) return;
+
+      if(btn.dataset.act==='del'){
+        if(confirm('Delete this employee?')){
+          state.splice(idx,1); save(); render();
+        }
+      } else if(btn.dataset.act==='edit'){
+        const e = state[idx];
+        const name = prompt('Full name', e.name);
+        if(name===null) return;
+        const role = prompt('Role', e.role);
+        if(role===null) return;
+        const dept = prompt('Department', e.dept);
+        if(dept===null) return;
+        const email = prompt('Email', e.email||'');
+        if(email===null) return;
+        const start = prompt('Start (YYYY-MM-DD)', e.start||'');
+        if(start===null) return;
+        const salaryStr = prompt('Monthly salary (number)', e.salary ?? '');
+        if(salaryStr===null) return;
+        const salary = salaryStr===''? undefined : Number(salaryStr);
+        state[idx] = { ...e, name:name.trim(), role:role.trim(), dept:dept.trim(), email:email.trim(), start:start.trim(), salary: Number.isNaN(salary)? undefined : salary };
+        save(); render();
+      }
+    }
+
+    function onSort(ev){
+      const th = ev.target.closest('th[data-key]');
+      if(!th) return;
+      const key = th.dataset.key;
+      if(sortKey === key) sortDir *= -1; else { sortKey = key; sortDir = 1; }
+      render();
+    }
+
+    function exportJSON(){
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'simple-hrm-backup.json';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+
+    function importJSON(file){
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(reader.result);
+          if(!Array.isArray(data)) throw new Error('Invalid file');
+          // Rough validation
+          state = data.map(x => ({ id: x.id || uid(), name: String(x.name||''), role: String(x.role||''), dept: String(x.dept||''), email: x.email? String(x.email): undefined, start: x.start? String(x.start): undefined, salary: x.salary!==undefined? Number(x.salary): undefined }));
+          save(); render();
+        } catch(err){
+          alert('Import failed: ' + err.message);
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function seed(){
+      const demo = [
+        { name:'Alex Johnson', role:'HR Officer', dept:'HR', email:'alex@company.com', start:'2023-04-12', salary: 4100 },
+        { name:'Mina Patel', role:'Software Engineer', dept:'IT', email:'mina@company.com', start:'2022-11-01', salary: 6200 },
+        { name:'Omar Hassan', role:'Project Manager', dept:'PMO', email:'omar@company.com', start:'2021-02-18', salary: 7800 },
+        { name:'Sara Lee', role:'Accountant', dept:'Finance', email:'sara@company.com', start:'2024-01-05', salary: 5200 }
+      ];
+      demo.forEach(e => state.push({ id: uid(), ...e }));
+      save(); render();
+    }
+
+    // --- Events ---
+    $('#addBtn').addEventListener('click', addEmployee);
+    $('#table').addEventListener('click', onTableClick);
+    $('#table thead').addEventListener('click', onSort);
+    $('#q').addEventListener('input', render);
+    $('#deptFilter').addEventListener('change', render);
+    $('#roleFilter').addEventListener('change', render);
+    $('#exportBtn').addEventListener('click', exportJSON);
+    $('#importFile').addEventListener('change', e => e.target.files[0] && importJSON(e.target.files[0]));
+    $('#clearBtn').addEventListener('click', () => { if(confirm('This will remove ALL employees. Continue?')) { state = []; save(); render(); } });
+    $('#seedBtn').addEventListener('click', seed);
+
+    window.addEventListener('keydown', e => {
+      if(e.ctrlKey && e.key === '/') { e.preventDefault(); $('#q').focus(); }
+      if(e.key === 'Enter' && document.activeElement && ['name','role','dept','email','start','salary'].includes(document.activeElement.id)) { addEmployee(); }
+    });
+
+    // --- Init ---
+    load();
+    render();
+  </script>
+</body>
+</html>
